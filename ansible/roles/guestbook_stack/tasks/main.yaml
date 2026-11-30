@@ -1,0 +1,243 @@
+---
+# Directorios de Guestbook
+- name: Preparar directorios Guestbook
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /opt/guestbook
+    - /opt/guestbook/build
+
+# Directorio protegido para la configuración
+- name: Crear directorio de configuración Guestbook
+  ansible.builtin.file:
+    path: /opt/guestbook/config
+    state: directory
+    owner: root
+    group: www-data
+    mode: "0750"
+
+
+# Instalación de Git
+- name: Instalar Git
+  ansible.builtin.apt:
+    name: git
+    state: present
+
+
+
+
+
+
+# Descargar aplicación
+- name: Descargar código de Guestbook
+  ansible.builtin.git:
+    repo: https://github.com/josedom24/guestbook_php.git
+    dest: /opt/guestbook/build/src
+    version: main
+    update: false
+  register: guestbook_codigo
+
+# Preparar Dockerfile
+- name: Copiar Dockerfile de Guestbook
+  ansible.builtin.copy:
+    src: Dockerfile
+    dest: /opt/guestbook/build/Dockerfile
+    mode: "0644"
+  register: guestbook_dockerfile
+
+# Configuración de Apache
+- name: Copiar configuración de Apache
+  ansible.builtin.copy:
+    src: apache-guestbook.conf
+    dest: /opt/guestbook/build/apache-guestbook.conf
+    mode: "0644"
+  register: guestbook_apache
+
+
+
+# Configuración de conexión a MariaDB
+- name: Generar configuración de Guestbook
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/roles/web/templates/config.php.j2"
+    dest: /opt/guestbook/config/config.php
+    owner: root
+    group: www-data
+    mode: "0640"
+  vars:
+    db_host: "{{ hostvars['bd'].ip_datos }}"
+  no_log: true
+
+
+
+
+
+
+# Construcción de la imagen
+- name: Construir imagen Docker de Guestbook
+  community.docker.docker_image:
+    name: guestbook-php
+    tag: mod3
+    source: build
+    build:
+      path: /opt/guestbook/build
+    force_source: >-
+      {{
+        guestbook_codigo.changed or
+        guestbook_dockerfile.changed or
+        guestbook_apache.changed
+      }}
+  register: guestbook_imagen
+
+# Configuración del Stack
+- name: Generar Compose para Portainer
+  ansible.builtin.template:
+    src: compose.yaml.j2
+    dest: /opt/guestbook/compose.yaml
+    owner: root
+    group: root
+    mode: "0644"
+  register: guestbook_compose
+
+
+
+# Autenticación mediante la API de Portainer
+- name: Autenticar administrador de Portainer
+  ansible.builtin.uri:
+    url: https://127.0.0.1:9443/api/auth
+    method: POST
+    body_format: json
+    body:
+      Username: admin
+      Password: "{{ lookup('file', lookup('env', 'HOME') ~ '/.local/share/proyecto1/credenciales/portainer-admin-password') | trim }}"
+    validate_certs: false
+    status_code: 200
+  register: portainer_auth
+  no_log: true
+
+# Consultar entornos registrados
+- name: Consultar entornos Docker de Portainer
+  ansible.builtin.uri:
+    url: https://127.0.0.1:9443/api/endpoints
+    method: GET
+    headers:
+      Authorization: "Bearer {{ portainer_auth.json.jwt }}"
+    validate_certs: false
+    status_code: 200
+  register: portainer_entornos
+  no_log: true
+
+# Crear el entorno Docker local si no existe
+- name: Registrar entorno Docker local en Portainer
+  ansible.builtin.uri:
+    url: https://127.0.0.1:9443/api/endpoints
+    method: POST
+    headers:
+      Authorization: "Bearer {{ portainer_auth.json.jwt }}"
+    body_format: form-multipart
+    body:
+      Name: local
+      EndpointCreationType: "1"
+    validate_certs: false
+    status_code: [200, 201]
+  when: >-
+    portainer_entornos.json
+    | selectattr('URL', 'equalto', 'unix:///var/run/docker.sock')
+    | list | length == 0
+  no_log: true
+
+
+# Identificar el entorno Docker local
+- name: Obtener identificador del entorno Docker
+  ansible.builtin.set_fact:
+    portainer_endpoint_id: >-
+      {{
+        portainer_entornos.json
+        | selectattr('URL', 'equalto', 'unix:///var/run/docker.sock')
+        | map(attribute='Id')
+        | first
+      }}
+
+# Leer el Compose generado en el servidor
+- name: Leer configuración Compose de Guestbook
+  ansible.builtin.slurp:
+    src: /opt/guestbook/compose.yaml
+  register: guestbook_compose_archivo
+
+# Consultar los Stacks existentes
+- name: Consultar Stacks de Portainer
+  ansible.builtin.uri:
+    url: https://127.0.0.1:9443/api/stacks
+    method: GET
+    headers:
+      Authorization: "Bearer {{ portainer_auth.json.jwt }}"
+    validate_certs: false
+    status_code: 200
+  register: portainer_stacks
+  no_log: true
+
+# Localizar nuestro Stack
+- name: Identificar Stack Guestbook
+  ansible.builtin.set_fact:
+    guestbook_stacks_existentes: >-
+      {{
+        portainer_stacks.json
+        | selectattr('Name', 'equalto', 'guestbook')
+        | selectattr('EndpointId', 'equalto', portainer_endpoint_id | int)
+        | list
+      }}
+
+# Crear el Stack cuando todavía no existe
+- name: Crear Stack Guestbook en Portainer
+  ansible.builtin.uri:
+    url: "https://127.0.0.1:9443/api/stacks/create/standalone/string?endpointId={{ portainer_endpoint_id }}"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ portainer_auth.json.jwt }}"
+    body_format: json
+    body:
+      Name: guestbook
+      StackFileContent: "{{ guestbook_compose_archivo.content | b64decode }}"
+      Env: []
+    validate_certs: false
+    status_code: [200, 201]
+  when: guestbook_stacks_existentes | length == 0
+  no_log: true
+
+# Consultar la configuración desplegada
+- name: Consultar fichero del Stack existente
+  ansible.builtin.uri:
+    url: "https://127.0.0.1:9443/api/stacks/{{ guestbook_stacks_existentes[0].Id }}/file"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ portainer_auth.json.jwt }}"
+    validate_certs: false
+    status_code: 200
+  register: guestbook_stack_actual
+  when: guestbook_stacks_existentes | length > 0
+  no_log: true
+
+# Actualizar el Stack cuando cambie
+- name: Actualizar Stack Guestbook en Portainer
+  ansible.builtin.uri:
+    url: "https://127.0.0.1:9443/api/stacks/{{ guestbook_stacks_existentes[0].Id }}?endpointId={{ portainer_endpoint_id }}"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ portainer_auth.json.jwt }}"
+    body_format: json
+    body:
+      StackFileContent: "{{ guestbook_compose_archivo.content | b64decode }}"
+      Env: []
+      Prune: false
+    validate_certs: false
+    status_code: 200
+  when:
+    - guestbook_stacks_existentes | length > 0
+    - >-
+      guestbook_stack_actual.json.StackFileContent !=
+      (guestbook_compose_archivo.content | b64decode)
+      or guestbook_imagen.changed
+  no_log: true

@@ -62,3 +62,10 @@
   become: true
   roles:
     - nfs_cliente
+
+# Preparación y automatización del Stack Guestbook
+- name: Preparar Stack Guestbook en Portainer
+  hosts: docker
+  become: true
+  roles:
+    - guestbook_stack

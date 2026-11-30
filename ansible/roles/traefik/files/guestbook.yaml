@@ -13,4 +13,9 @@ http:
     guestbook:
       loadBalancer:
         servers:
-          - url: "http://10.10.10.11:80"
+          - url: "http://guestbook-1:80"
+          - url: "http://guestbook-2:80"
+        healthCheck:
+          path: /
+          interval: 5s
+          timeout: 2s

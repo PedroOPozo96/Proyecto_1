@@ -1,0 +1,22 @@
+services:
+  guestbook1:
+    image: guestbook-php:mod3
+    container_name: guestbook-1
+    restart: unless-stopped
+    volumes:
+      - /opt/guestbook/config/config.php:/var/www/html/config.php:ro
+    networks:
+      - traefik_proxy
+
+  guestbook2:
+    image: guestbook-php:mod3
+    container_name: guestbook-2
+    restart: unless-stopped
+    volumes:
+      - /opt/guestbook/config/config.php:/var/www/html/config.php:ro
+    networks:
+      - traefik_proxy
+
+networks:
+  traefik_proxy:
+    external: true

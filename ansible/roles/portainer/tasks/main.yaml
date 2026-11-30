@@ -8,6 +8,29 @@
     name: portainer_data
     state: present
 
+
+
+# Directorio protegido para Portainer
+- name: Crear directorio de secretos de Portainer
+  ansible.builtin.file:
+    path: /etc/portainer
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+# Contraseña inicial del administrador
+- name: Copiar contraseña inicial de Portainer
+  ansible.builtin.copy:
+    src: "{{ lookup('env', 'HOME') }}/.local/share/proyecto1/credenciales/portainer-admin-password"
+    dest: /etc/portainer/admin-password
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+
+
 - name: Desplegar Portainer
   community.docker.docker_container:
     name: portainer
@@ -20,11 +43,13 @@
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - portainer_data:/data
+      - /etc/portainer/admin-password:/run/secrets/portainer-admin-password:ro
     networks:
       - name: traefik_proxy
 
     command:
       - "--http-enabled"
+      - "--admin-password-file=/run/secrets/portainer-admin-password"
 
     labels:
       "traefik.enable": "true"
