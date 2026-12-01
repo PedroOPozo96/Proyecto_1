@@ -1,0 +1,55 @@
+---
+
+- name: Instalar rsync para sincronizar respaldos
+  ansible.builtin.apt:
+    name: rsync
+    state: present
+  become: true
+
+- name: Crear directorio de configuración de MariaDB
+  ansible.builtin.file:
+    path: /etc/mysql
+    state: directory
+    mode: '0755'
+  become: true
+
+- name: Instalar credenciales para las copias de seguridad
+  ansible.builtin.template:
+    src: mariadb-backup.cnf.j2
+    dest: /etc/mysql/guestbook-backup.cnf
+    owner: copias
+    group: copias
+    mode: '0600'
+  become: true
+  no_log: true
+
+- name: Instalar script de copias de seguridad
+  ansible.builtin.template:
+    src: backup-mariadb.sh.j2
+    dest: /usr/local/sbin/backup-mariadb.sh
+    owner: root
+    group: copias
+    mode: '0750'
+  become: true
+
+- name: Instalar servicio de copias de seguridad
+  ansible.builtin.template:
+    src: backup-mariadb.service.j2
+    dest: /etc/systemd/system/backup-mariadb.service
+    mode: '0644'
+  become: true
+
+- name: Instalar temporizador de copias de seguridad
+  ansible.builtin.template:
+    src: backup-mariadb.timer.j2
+    dest: /etc/systemd/system/backup-mariadb.timer
+    mode: '0644'
+  become: true
+
+- name: Activar temporizador de copias de seguridad
+  ansible.builtin.systemd_service:
+    name: backup-mariadb.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  become: true

@@ -1,0 +1,12 @@
+[Unit]
+Description=Copia de seguridad de MariaDB en NFS
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/mnt/copias_nfs/copias
+
+[Service]
+Type=oneshot
+User=copias
+Group=copias
+UMask=0077
+ExecStart=/usr/local/sbin/backup-mariadb.sh

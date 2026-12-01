@@ -32,7 +32,7 @@ resource "libvirt_cloudinit_disk" "cloudinit_web" {
 
 # 3. Máquina Virtual (Dominio)
 resource "libvirt_domain" "dominio_web" {
-  name   = "servidor_web"
+  name   = "servidor_nfs"
   memory = var.memory
   vcpu   = 1
 
@@ -50,8 +50,11 @@ resource "libvirt_domain" "dominio_web" {
   # ens3: Red NAT (DHCP)
   network_interface {
     network_id     = libvirt_network.red_nat.id
+    mac            = "52:54:00:EA:92:55"
+    addresses      = ["192.168.101.11"]
     wait_for_lease = true
   }
+
 
   # ens4: Red de Datos (Estática)
   network_interface {
@@ -93,8 +96,13 @@ resource "libvirt_domain" "dominio_bd" {
   # ens3: Red NAT (DHCP)
   network_interface {
     network_id     = libvirt_network.red_nat.id
+    mac            = "52:54:00:66:72:1B"
+    addresses      = ["192.168.101.12"]
     wait_for_lease = true
   }
+
+
+
 
   # ens4: Red de Datos (Estática)
   network_interface {
@@ -139,9 +147,10 @@ resource "libvirt_domain" "dominio_docker" {
   # ens3: Red NAT (DHCP)
   network_interface {
     network_id     = libvirt_network.red_nat.id
+    mac            = "52:54:00:CA:CB:73"
+    addresses      = ["192.168.101.24"]
     wait_for_lease = true
   }
-
   # ens4: Red de Datos (Estática)
   network_interface {
     network_id = libvirt_network.red_datos.id

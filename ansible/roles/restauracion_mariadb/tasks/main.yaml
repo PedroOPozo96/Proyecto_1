@@ -1,0 +1,46 @@
+---
+- name: Buscar respaldos externos de MariaDB
+  ansible.builtin.set_fact:
+    respaldos_disponibles: >-
+      {{
+        query(
+          'ansible.builtin.fileglob',
+          lookup('env', 'HOME') ~
+          '/.local/share/proyecto1/respaldos/guestbook_*.sql.gz'
+        ) | sort
+      }}
+
+- name: Comprobar mensajes existentes en MariaDB
+  ansible.builtin.command:
+    argv:
+      - mariadb
+      - --protocol=socket
+      - -u
+      - root
+      - -N
+      - -e
+      - SELECT COUNT(*) FROM guestbook.messages
+  register: mensajes_existentes
+  changed_when: false
+
+- name: Restaurar respaldo externo si la base de datos está vacía
+  when:
+    - respaldos_disponibles | length > 0
+    - mensajes_existentes.stdout | int == 0
+  block:
+    - name: Copiar respaldo al servidor de base de datos
+      ansible.builtin.copy:
+        src: "{{ respaldos_disponibles | last }}"
+        dest: /root/guestbook_restauracion.sql.gz
+        owner: root
+        group: root
+        mode: '0600'
+
+    - name: Importar respaldo de Guestbook
+      ansible.builtin.shell: |
+        set -o pipefail
+        gzip -dc /root/guestbook_restauracion.sql.gz |
+          mariadb --protocol=socket -u root guestbook
+      args:
+        executable: /bin/bash
+      no_log: true

@@ -6,19 +6,15 @@
 
 #Base de Datos
 
+
 - name: Servidor de base de datos
   hosts: servidores_bd
   become: true
   roles:
     - bd
+    - restauracion_mariadb
 
-# Servidor Web
 
-- name: Servidor web
-  hosts: servidores_web
-  become: true
-  roles:
-    - web
 
 # Servidor Docker
 
@@ -69,3 +65,11 @@
   become: true
   roles:
     - guestbook_stack
+
+
+
+- name: Configurar copias automáticas de MariaDB
+  hosts: docker
+  become: true
+  roles:
+    - copias_mariadb

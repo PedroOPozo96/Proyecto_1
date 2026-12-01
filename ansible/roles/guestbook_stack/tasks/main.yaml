@@ -130,6 +130,7 @@
   register: portainer_entornos
   no_log: true
 
+
 # Crear el entorno Docker local si no existe
 - name: Registrar entorno Docker local en Portainer
   ansible.builtin.uri:
@@ -147,6 +148,20 @@
     portainer_entornos.json
     | selectattr('URL', 'equalto', 'unix:///var/run/docker.sock')
     | list | length == 0
+  no_log: true
+
+
+
+# Actualizar la lista de entornos después de registrar el entorno local
+- name: Actualizar entornos Docker de Portainer
+  ansible.builtin.uri:
+    url: https://127.0.0.1:9443/api/endpoints
+    method: GET
+    headers:
+      Authorization: "Bearer {{ portainer_auth.json.jwt }}"
+    validate_certs: false
+    status_code: 200
+  register: portainer_entornos
   no_log: true
 
 

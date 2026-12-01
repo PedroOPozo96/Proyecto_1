@@ -1,0 +1,42 @@
+#!/bin/bash
+
+set -euo pipefail
+umask 077
+
+# Configuración de la copia
+BBDD={{ db_name | quote }}
+CREDENCIALES="/etc/mysql/guestbook-backup.cnf"
+DESTINO="/mnt/copias_nfs/copias"
+FECHA=$(date +%Y%m%d_%H%M%S)
+
+ARCHIVO="$DESTINO/guestbook_$FECHA.sql.gz"
+
+# Comprobar que NFS está montado
+if ! mountpoint -q /mnt/copias_nfs; then
+    echo "ERROR: El almacenamiento NFS no está montado."
+    exit 1
+fi
+
+# Comprobar que existe la configuración de MariaDB
+if [ ! -r "$CREDENCIALES" ]; then
+    echo "ERROR: No se puede leer el fichero de credenciales."
+    exit 1
+fi
+
+# Crear un fichero temporal para evitar copias incompletas
+TEMPORAL=$(mktemp "$DESTINO/.guestbook_XXXXXX")
+trap 'rm -f "$TEMPORAL"' EXIT
+
+# Generar la copia comprimida
+mariadb-dump \
+    --defaults-extra-file="$CREDENCIALES" \
+    --single-transaction \
+    --quick \
+    --skip-lock-tables \
+    --no-tablespaces \
+    "$BBDD" | gzip > "$TEMPORAL"
+
+# Guardar la copia definitiva
+mv "$TEMPORAL" "$ARCHIVO"
+
+echo "Copia de seguridad completada: $ARCHIVO"

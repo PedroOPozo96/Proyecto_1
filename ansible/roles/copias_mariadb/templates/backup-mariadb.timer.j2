@@ -1,0 +1,10 @@
+[Unit]
+Description=Ejecucion automatica de copias de MariaDB
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+Unit=backup-mariadb.service
+
+[Install]
+WantedBy=timers.target
