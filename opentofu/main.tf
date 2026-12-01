@@ -1,5 +1,5 @@
 # ==========================================
-# SERVIDOR WEB (Debian)
+# SERVIDOR NFS (Debian)
 # ==========================================
 
 # 1. Volumen (Disco duro)
