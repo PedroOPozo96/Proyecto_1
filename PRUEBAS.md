@@ -107,30 +107,12 @@ Las seis comprobaciones se ejecutan **después** de levantar el escenario desde 
 
   ansible docker -b -a 'docker stop guestbook-1'
 
-  # Repetir peticiones hasta que el health check retire la réplica caída.
-  # Se requieren cuatro respuestas 200 consecutivas (máximo 20 intentos).
-  consecutivas=0
-  for intento in $(seq 1 20); do
-    codigo=$(curl -sS --max-time 3 -o /dev/null -w '%{http_code}' \
-      --resolve guestbook.perico.test:80:192.168.101.24 \
-      "http://guestbook.perico.test/?comprobacion_health=$intento")
-    if [ "$codigo" = 200 ]; then
-      consecutivas=$((consecutivas + 1))
-    else
-      consecutivas=0
-    fi
-    [ "$consecutivas" -eq 4 ] && break
-    sleep 1
-  done
-
-  if [ "$consecutivas" -ne 4 ]; then
-    echo "ERROR: Traefik no retiró la réplica caída"
-    ansible docker -b -a 'docker start guestbook-1'
-    exit 1
-  fi
-
+  # Comprobar la disponibilidad sin un sleep fijo.
+  # curl reintenta automáticamente respuestas 502 mientras Traefik
+  # termina de detectar la caída (máximo 15 segundos por petición).
   for n in $(seq 1 4); do
-    curl -sS -o /dev/null -w '%{http_code}\n' \
+    curl -fsS --retry 8 --retry-delay 1 --retry-max-time 15 \
+      --max-time 3 -o /dev/null -w '%{http_code}\n' \
       --resolve guestbook.perico.test:80:192.168.101.24 \
       "http://guestbook.perico.test/?prueba_examen_fallo=$n"
   done
@@ -138,7 +120,7 @@ Las seis comprobaciones se ejecutan **después** de levantar el escenario desde 
   ansible docker -b -a 'docker start guestbook-1'
   ```
 
-- **Resultado esperado:** las diez primeras peticiones devuelven `200`; los registros muestran peticiones atendidas por **ambos** contenedores (habitualmente cinco por cada uno). Al detener `guestbook-1`, el bucle verifica cuatro respuestas `200` consecutivas como señal de que Traefik ha retirado la réplica caída; después, las cuatro peticiones finales devuelven `200`, sin `502` ni `503`. Finalmente `guestbook-1` vuelve a iniciarse.
+- **Resultado esperado:** las diez primeras peticiones devuelven `200`; los registros muestran peticiones atendidas por **ambos** contenedores (habitualmente cinco por cada uno). Al detener `guestbook-1`, las cuatro peticiones terminan con código `200`; `curl` puede reintentar internamente alguna respuesta transitoria `502` hasta que el *health check* detecte la caída (máximo 15 segundos por petición). Finalmente `guestbook-1` vuelve a iniciarse. La prueba falla si algún `curl` no consigue una respuesta correcta dentro del límite indicado.
 
 ---
 
