@@ -1,3 +1,33 @@
+
+---
+
+
+# Generación automática de certificados y credenciales
+
+- name: Preparar certificados y credenciales
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Generar certificados y credenciales si faltan
+      ansible.builtin.command:
+        argv:
+          - /bin/bash
+          - "{{ playbook_dir }}/scripts/generar-secretos.sh"
+      register: generacion_secretos
+      changed_when: "'GENERADO:' in generacion_secretos.stdout"
+
+# Configuración común
+
+- name: Configuración común
+  hosts: all
+  become: true
+  roles:
+    - commons
+
+
+
 - name: Configuración común
   hosts: all
   become: true
