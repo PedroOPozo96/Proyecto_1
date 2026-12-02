@@ -1,14 +1,13 @@
 
 ---
+# Preparación automática del anfitrión
 
-
-# Generación automática de certificados y credenciales
-
-- name: Preparar certificados y credenciales
+- name: Preparar certificados, credenciales y SSH
   hosts: localhost
   connection: local
   gather_facts: false
   become: false
+
   tasks:
     - name: Generar certificados y credenciales si faltan
       ansible.builtin.command:
@@ -17,6 +16,22 @@
           - "{{ playbook_dir }}/scripts/generar-secretos.sh"
       register: generacion_secretos
       changed_when: "'GENERADO:' in generacion_secretos.stdout"
+
+    - name: Actualizar clave SSH del servidor Docker
+      ansible.builtin.command:
+        argv:
+          - /bin/bash
+          - "{{ playbook_dir }}/scripts/actualizar-ssh-host.sh"
+      register: actualizacion_ssh
+      changed_when: "'ACTUALIZADA:' in actualizacion_ssh.stdout"
+      retries: 10
+      delay: 3
+      until: actualizacion_ssh.rc == 0
+
+
+
+
+
 
 # Configuración común
 
